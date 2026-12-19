@@ -1,0 +1,9 @@
+{
+  "appId": "mx.zumpango.radar",
+  "appName": "Radar Zumpango",
+  "webDir": "www",
+  "backgroundColor": "#0c0f12",
+  "android": {
+    "allowMixedContent": false
+  }
+}
