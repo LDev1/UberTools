@@ -19,7 +19,7 @@ body{background:var(--bg);color:var(--txt);font-family:Barlow,sans-serif;padding
 .btn.on{background:var(--txt);color:#0c0f12;border-color:var(--txt)}
 .btn:active{transform:scale(.97)}
 .tab{display:none}.tab.on{display:block}
-#map{height:clamp(480px,74vh,780px);background:#0b1015}#map .osm-dark{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.7)}#map.notiles{background-image:linear-gradient(#18222b 1px,transparent 1px),linear-gradient(90deg,#18222b 1px,transparent 1px);background-size:56px 56px}
+#map{height:clamp(480px,74vh,780px);background:#0b1015}#map.moving .leaflet-marker-pane,#map.moving .leaflet-overlay-pane{opacity:0}.leaflet-marker-pane,.leaflet-overlay-pane{transition:opacity .18s}#leg{position:absolute;top:8px;right:8px;z-index:1000;background:rgba(12,15,18,.88);border:1px solid var(--line);border-radius:8px;padding:5px 8px;font-size:10.5px;color:var(--mut);pointer-events:none}#leg i{display:block;height:6px;width:110px;margin:3px 0;border-radius:3px;background:linear-gradient(90deg,hsl(50,72%,52%),hsl(25,83%,49%),hsl(0,94%,46%))}#map .osm-dark{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.7)}#map.notiles{background-image:linear-gradient(#18222b 1px,transparent 1px),linear-gradient(90deg,#18222b 1px,transparent 1px);background-size:56px 56px}
 #mapnote{position:absolute;left:8px;right:8px;bottom:22px;z-index:1000;display:none;background:rgba(12,15,18,.92);border:1px solid var(--line);border-radius:10px;padding:7px 10px;font-size:12px;color:var(--mut);pointer-events:none}#mapnote.on{display:block}.dark .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9) saturate(.8)}
 .chip{position:relative;width:max-content;min-width:34px;transform:translate(-50%,-50%);border-radius:999px;padding:2px 8px;border:1.5px solid;background:rgba(12,15,18,.94);text-align:center;white-space:nowrap;line-height:1.1;box-shadow:0 1px 6px rgba(0,0,0,.6)}
 .chip.sel{border-width:2.5px;box-shadow:0 0 0 3px rgba(255,255,255,.18),0 1px 6px rgba(0,0,0,.6)}
@@ -76,7 +76,7 @@ nav button.on{color:var(--txt)}nav button.on svg{color:var(--go)}
    <div class="p-2 flex flex-wrap gap-1.5 items-center border-b" style="border-color:var(--line)">
     <button class="btn on" data-ms="dark">Oscuro</button><button class="btn" data-ms="day">Calles</button><button class="btn" data-ms="sat">Satélite</button>
     <button class="btn" id="geo"></button><button class="btn" id="ctr">Centrar</button><button class="btn" id="ckey">Clave CARTO</button>
-   </div><div class="relative"><div id="map"></div><div id="mapnote"></div></div></div>
+   </div><div class="relative"><div id="map"></div><div id="mapnote"></div><div id="leg">Demanda estimada<i></i><span>baja</span><span style="float:right">alta</span></div></div></div>
   <div class="space-y-3">
    <div class="card p-3"><div class="text-xs mut mb-1">Estoy en</div><select id="me" class="in font-semibold"></select><div id="mv" class="mt-2 text-sm"></div></div>
    <div class="card p-2"><div class="text-xs mut px-1 pb-1">Zonas ordenadas a esta hora</div><div id="zl" class="space-y-1"></div></div>
@@ -135,6 +135,31 @@ const catC={ORO:'var(--oro)',MB:'var(--go)',REG:'var(--mid)',FLO:'var(--dead)'};
 const supF=s=>{s=s.toLowerCase();return s.includes('casi')?.35:s.includes('poco')?.6:s.includes('satur')?1.7:s.includes('mucho')?1.35:1};
 const ZK={fraccionamientos:['fracc','trinidad','sauces','paseos de san juan'],centro_barrios:['centro','barrios','pueblos y barrios','mercado','bancos'],town_center:['town center','salones','supermercados','bares','corredor'],pueblos_oriente:['pueblos','reyes acozac','barrios/pueblos'],aifa:['aifa','terminales'],tecamac_entronque:['tecámac','tecamac','mexibús','ojo de agua'],parques_industriales:['cedis','nextlalpan','parques ind','tizayuca']};
 const ld=(k,d)=>{try{return JSON.parse(localStorage[k])??d}catch(e){return d}},sv=(k,v)=>{try{localStorage[k]=JSON.stringify(v)}catch(e){}};
+const TY={fraccionamientos:'dorm',centro_barrios:'com',town_center:'com',pueblos_oriente:'dorm',aifa:'aer',tecamac_entronque:'mix',parques_industriales:'ind'};
+const WD={dorm:[[300,510],[1110,1320]],com:[[720,1260]],ind:[[330,480],[1050,1200]],mix:[[420,600],[1020,1290]],tur:[[540,960]],noc:[[1260,1439],[0,150]]};
+// [id,nombre,corto,subtitulo,lat,lng,tipo,palabra clave calendario,destinos,consejo]. Coordenadas aproximadas.
+const NZ=[['ecatepec_centro','Ecatepec Centro / Las Américas','Ecatepec','Plaza Las Américas, Mercado, Vía Morelos',19.601,-99.05,'com','ecatepec','Metro Indios Verdes, CDMX norte, Tecámac','Muy competida: trabaja las plazas y la Vía Morelos en horas pico.'],
+['ciudad_azteca','Ciudad Azteca / Río de Luz','Cd. Azteca','Metro Ciudad Azteca, Río de Luz, Jardines',19.54,-99.03,'dorm','azteca','Metro Cd. Azteca, Indios Verdes, Neza','Salidas de trabajadores 5:00-8:30 AM; el Metro concentra la demanda.'],
+['tecamac_heroes','Tecámac Héroes / Las Américas','Héroes Tecámac','Héroes Tecámac, Ojo de Agua, Los Héroes',19.65,-99.01,'dorm','heroes','AIFA, Indios Verdes, Pachuca','Mexibús y salidas a la carretera México-Pachuca en la mañana.'],
+['coacalco_tultitlan','Coacalco / Tultitlán','Coacalco','Plaza Coacalco, Tultitlán Centro',19.635,-99.13,'com','coacalco','Cuautitlán, Indios Verdes, Ecatepec','Plazas comerciales y tren suburbano por la tarde.'],
+['cuautitlan_izcalli','Cuautitlán Izcalli Centro','Izcalli','Centro Urbano, Lago de Guadalupe',19.65,-99.21,'mix','izcalli','Zumpango, Tepotzotlán, Satélite','Mezcla de oficinas y colonias; fuerte en tarde-noche.'],
+['tepotzotlan','Tepotzotlán / Arcos del Sitio','Tepotzotlán','Centro, Arcos del Sitio, Museo del Virreinato',19.715,-99.225,'tur','tepotzotl','Cuautitlán, Zumpango, Huehuetoca','Turismo: sube los fines de semana, flojo entre semana.'],
+['huehuetoca','Huehuetoca / Real de San Pablo','Huehuetoca','Huehuetoca Centro, fraccionamientos',19.83,-99.2,'dorm','huehuetoca','Zumpango, Cuautitlán, Tren Suburbano','Dormitorio: viajes largos de madrugada hacia el sur.'],
+['satelite','Ciudad Satélite / Naucalpan','Satélite','Torres de Satélite, Plaza Satélite, Naucalpan',19.51,-99.235,'com','satelite','CDMX poniente, Polanco, Atizapán','Zona de alto ticket: plazas y oficinas, más fuerte jueves a sábado.'],
+['tlalnepantla','Tlalnepantla / Mundo E','Tlalnepantla','Mundo E, Centro, Industrial Vallejo',19.545,-99.19,'com','tlalnepantla','CDMX norte, Satélite, Ecatepec','Oficinas e industria: picos de entrada y salida.'],
+['atizapan','Atizapán / Galerías','Atizapán','Galerías Atizapán, Las Alamedas',19.565,-99.25,'dorm','atizap','Satélite, Tlalnepantla, Naucalpan','Dormitorio: mañana hacia CDMX y regreso de noche.'],
+['neza','Nezahualcóyotl Centro','Neza','Centro, Plaza Neza, Metro Pantitlán',19.4,-99.01,'com','neza','Pantitlán, CDMX oriente, Aeropuerto CDMX','Mucha demanda y mucha competencia; viajes cortos.'],
+['chimalhuacan','Chimalhuacán / La Paz','Chimalhuacán','Chimalhuacán, Los Reyes La Paz',19.42,-98.95,'dorm','chimalhuac','Pantitlán, Neza, Texcoco','Salidas largas de madrugada hacia Pantitlán.'],
+['texcoco','Texcoco Centro','Texcoco','Centro, Universidad Chapingo',19.51,-98.88,'mix','texcoco','Chapingo, Teotihuacán, Pantitlán','Estudiantes y comercio; flojo en vacaciones.'],
+['teotihuacan','Teotihuacán / San Martín','Teotihuacán','Pirámides, San Martín de las Pirámides',19.69,-98.84,'tur','teotihuac','Texcoco, Tecámac, AIFA','Turismo: mejor fines de semana de 9:00 AM a 4:00 PM.'],
+['ixtapaluca','Ixtapaluca / Chalco','Ixtapaluca','Ixtapaluca, Chalco, Los Héroes Ixtapaluca',19.32,-98.88,'dorm','ixtapaluca','Pantitlán, Chalco, Metro La Paz','Dormitorio: salidas muy temprano al Metro.'],
+['toluca','Toluca Centro','Toluca','Centro, Plaza Las Américas, Terminal',19.29,-99.655,'com','toluca','Metepec, Terminal, Aeropuerto Toluca','Ciudad independiente: oficinas, universidades y terminal.']];
+(()=>{const kx=0.0153/1.6,ky=.0144/1.6;Z.forEach(z=>{z.type=TY[z.id]||'mix'});
+NZ.forEach(n=>{const[la,lo]=[n[4],n[5]],ty=n[6],ws=WD[ty],rr=1.7;
+ Z.push({id:n[0],name:n[1],shortName:n[2],subtitle:n[3],center:[la,lo],type:ty,polygon:[0,1,2,3,4,5].map(k=>[la+ky*rr*Math.sin(k*Math.PI/3),lo+kx*rr*Math.cos(k*Math.PI/3)]),
+ windows:ws.map(([a,b])=>({start:a,end:b})),bestHours:ws.map(([a,b])=>f12(a)+' - '+f12(b)).join(' · '),destinations:n[8],tip:n[9],deadAction:'Fuera de tus horas fuertes muévete a una zona más caliente (revisa "Muévete a").'});ZK[n[0]]=[n[7]]})})();
+let NB=0,FB=ld('rz_fb',[]);
+const bias=(id,m)=>{if(NB)return 0;const a=FB.filter(f=>f.z==id&&Math.abs(f.m-m)<=90);if(!a.length)return 0;return Math.round(Math.max(-15,Math.min(15,a.reduce((t,f)=>t+f.v-f.s,0)/a.length*a.length/(a.length+4))))};
 let R=ld('rz_xl',null)||JSON.parse(JSON.stringify(XL0.cal));
 let CFG=Object.assign({gas:24.5,kml:14,com:25,mnt:1.2,goal:150},ld('rz_cfg',{})),LOG=ld('rz_log',[]);
 const S={sh:'cal',day:18,m:900,live:true,tab:'radar',zone:'aifa',me:'town_center',flt:'ALL',q:'',ms:'dark'};
@@ -147,6 +172,12 @@ function wxAt(d,m){const r=dayRow(d),h=Math.floor(m/60);
  const x=/(\d+)°C\s*-\s*(\d+)°C/.exec(r[8]||'')||[0,6,21],lo=+x[1],hi=+x[2];return{t:Math.round((lo+hi)/2+(hi-lo)/2*Math.cos((m/60-15)/24*2*Math.PI)),pop:0,live:false}}
 function calc(z,D,m,w){const why=[],hot=D.hot.includes(z.id),base=Math.max(.08,.85*soft(m,z.windows.map(x=>[x.start,x.end]),45));
  let raw=100*base*CATF[D.k]*(hot?1.2:1);const sh=soft(m,D.sh,30);
+ const dw=(D.r[1]||'').slice(0,3).toLowerCase(),we=dw=='sáb'||dw=='sab'||dw=='dom',nt=m>=1200||m<180,dd=+D.r[0].slice(0,2),ty=z.type;
+ if(ty=='tur'){raw*=we?1.35:.6;why.push(we?'Fin de semana: turismo x1.35':'Entre semana: poco turismo x0.6')}
+ else if(we&&(ty=='dorm')&&m<720){raw*=.75;why.push('Fin de semana: menos traslados al trabajo x0.75')}
+ else if(we&&ty=='ind'){raw*=.5;why.push('Fin de semana: industria parada x0.5')}
+ else if((dw=='vie'||dw=='sáb'||dw=='sab')&&nt&&ty=='com'){raw*=1.15;why.push('Vida nocturna de fin de semana x1.15')}
+ if([1,2,14,15,16,29,30,31].includes(dd)){raw*=1.08;why.push('Días de pago: más movilidad x1.08')}
  if(base>.5)why.push('Ventana fuerte de la zona');if(hot)why.push('Zona prioritaria hoy');
  if(sh>0){raw*=1+.15*sh;why.push('Dentro de tu turno recomendado')}
  if(soft(m,D.dead,10)>.99){raw*=.55;why.push('Hora muerta del día')}
@@ -155,7 +186,7 @@ function calc(z,D,m,w){const why=[],hot=D.hot.includes(z.id),base=Math.max(.08,.
  const Dm=100*(1-Math.exp(-raw/75));let S_=D.sup*(m<300||m>1380?.75:m>=1020&&m<=1260?1.1:1);
  const f=Math.min(1.25,Math.max(.6,Math.pow(S_,-.4))),score=Math.round(Math.min(100,Dm*f/1.25));
  if(D.sup<=.6)why.push('Pocos choferes conectados');if(D.sup>=1.35)why.push('Competencia alta: menos dinámica');
- return{score,sur:Math.min(2.6,Math.max(1,1+(Dm/100/(S_*.5)-.7)*1.4)),why,sat:D.sup>=1.35}}
+ const bi=bias(z.id,m);if(bi)why.push('Ajuste por tus reportes: '+(bi>0?'+':'')+bi);return{score:Math.max(0,Math.min(100,score+bi)),sur:Math.min(2.6,Math.max(1,1+(Dm/100/(S_*.5)-.7)*1.4)),why,sat:D.sup>=1.35}}
 const verdict=s=>s>=80?['Oro, dale fuerte','var(--oro)']:s>=60?['Buena chamba','var(--go)']:s>=42?['Regular','var(--mid)']:s>=28?['Floja','var(--dead)']:['Hora muerta','var(--dead)'];
 const all=(D,m,d=S.day)=>{const w=wxAt(d,m);return Z.map(z=>({z,...calc(z,D,m,w)})).sort((a,b)=>b.score-a.score)};
 const dist=(a,b)=>{const p=Math.PI/180,x=(b[1]-a[1])*p*Math.cos((a[0]+b[0])/2*p),y=(b[0]-a[0])*p;return 6371*Math.hypot(x,y)*1.3};
@@ -173,15 +204,15 @@ function draw(){const D=prep(dayRow(S.day)),LS=all(D,S.m),top=LS[0],w=wxAt(S.day
  // zonas
  $('#zl').innerHTML=LS.map(o=>`<button data-z="${o.z.id}" class="w-full flex items-center gap-3 px-2 py-2 rounded-lg text-left ${o.z.id==S.zone?'':''}" style="background:${o.z.id==S.zone?'var(--pan2)':'transparent'}"><span class="num font-extrabold text-2xl w-10 text-right" style="color:${verdict(o.score)[1]}">${o.score}</span><span class="flex-1 text-sm font-semibold leading-tight">${esc(o.z.name)}<span class="block text-xs mut font-normal">×${o.sur.toFixed(1)}${o.sat?' · saturada de coches':''}</span></span></button>`).join('');
  const zo=LS.find(o=>o.z.id==S.zone)||top,z=zo.z;
- $('#zd').innerHTML=`<div class="flex flex-wrap items-baseline gap-2"><h2 class="text-xl font-bold">${esc(z.name)}</h2><span class="mut">${esc(z.subtitle)}</span></div><div class="flex flex-wrap gap-1.5">${zo.why.map(t=>`<span class="btn !py-1 !text-xs">${esc(t)}</span>`).join('')||'<span class="mut">Sin factores a favor a esta hora.</span>'}</div><p><b>Mejores horas:</b> ${esc(z.bestHours)}</p><p><b>Destinos:</b> ${esc(z.destinations)}</p><p><b>En la calle:</b> ${esc(z.tip)}</p><p class="mut"><b>Si está muerta:</b> ${esc(z.deadAction)}</p>`;
+ $('#zd').innerHTML=`<div class="flex flex-wrap items-baseline gap-2"><h2 class="text-xl font-bold">${esc(z.name)}</h2><span class="mut">${esc(z.subtitle)}</span></div><div class="flex flex-wrap gap-1.5">${zo.why.map(t=>`<span class="btn !py-1 !text-xs">${esc(t)}</span>`).join('')||'<span class="mut">Sin factores a favor a esta hora.</span>'}</div><p><b>Mejores horas:</b> ${esc(z.bestHours)}</p><p><b>Destinos:</b> ${esc(z.destinations)}</p><p><b>En la calle:</b> ${esc(z.tip)}</p><p class="mut"><b>Si está muerta:</b> ${esc(z.deadAction)}</p>`+(()=>{const nf=FB.filter(f=>f.z==z.id).length,pt=(w.live?1:0)+(soft(S.m,z.windows.map(x=>[x.start,x.end]),45)>.5?1:0)+(nf>=3?1:0),cf=['Baja','Baja','Media','Alta'][pt];return`<p class="mut text-xs"><b>Confianza: ${cf}</b> · Es una estimación propia, no un dato oficial de Uber ni Didi. ${nf?nf+' reportes tuyos calibran esta zona.':'Reporta cómo está la zona para calibrarla.'}</p><div class="flex flex-wrap gap-1.5">${[['Muerta',10],['Normal',40],['Buena',65],['Dinámica alta',90]].map(([n,v])=>`<button class="btn !py-1 !text-xs" data-fb="${v}">${n}</button>`).join('')}</div>`})();
  // reposicionar
  const cur=Z.find(x=>x.id==S.me),cs=LS.find(o=>o.z.id==S.me).score;let best=null;
  Z.forEach(z2=>{if(z2.id==S.me)return;const km=dist(cur.center,z2.center),min=km/32*60,s2=calc(z2,D,Math.min(1439,S.m+min),w).score,gas=km*CFG.gas/CFG.kml,g=s2-cs-min*.35-gas/8;if(!best||g>best.g)best={z2,km,min,s2,g,gas}});
  $('#mv').innerHTML=best&&best.g>8?`<b style="color:var(--go)">Muévete a ${esc(best.z2.shortName)}</b>: ${Math.round(best.min)} min, ${best.km.toFixed(1)} km, ~$${best.gas.toFixed(0)} de gasolina. Allá tendrás índice ${best.s2} contra ${cs} aquí.`:`<b>Quédate aquí.</b> Ninguna zona compensa el viaje en vacío a esta hora.`;
  // mapa
-  LS.forEach(o=>{const c=verdict(o.score)[1];polys[o.z.id]&&polys[o.z.id].setStyle({color:c,fillColor:c,fillOpacity:.1+o.score/100*.35,weight:o.z.id==S.zone?3:1.5});
+  LS.forEach(o=>{const c=verdict(o.score)[1];polys[o.z.id]&&polys[o.z.id].setStyle({color:c,fillColor:c,fillOpacity:.04,weight:o.z.id==S.zone?3:1.5});
   marks[o.z.id]&&marks[o.z.id].setIcon(L.divIcon({className:'',iconSize:[0,0],html:`<div class="chip${o.z.id==S.zone?' sel':''}" style="border-color:${c}"><div class="num font-extrabold" style="font-size:17px;color:${c}">${o.score}</div><div class="cn">${esc(o.z.shortName)}</div></div>`}));marks[o.z.id]&&marks[o.z.id].setZIndexOffset(o.z.id==S.zone?2000:Math.round(o.score*5))});
- drawCal(D);if(!S.skipT)drawTable();drawRules();drawCalle()}
+ if(typeof paintHex=='function'&&HXS.length)paintHex(LS);drawCal(D);if(!S.skipT)drawTable();drawRules();drawCalle()}
 function drawCal(){const D=n=>prep(dayRow(n));let h='<span></span>'.repeat(1);for(let d=1;d<=31;d++){const p=D(d),mxs=Math.max(...[...Array(24)].map((_,i)=>all(p,i*60+30,d)[0].score)),t=mx().d==d&&mx().mo==12;
   h+=`<button data-d="${d}" class="rounded-lg py-1.5 text-center" style="background:${catC[p.k]}22;border:1.5px solid ${d==S.day?'#fff':catC[p.k]+'66'};${t?'box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px var(--txt)':''}"><div class="num font-bold text-base">${d}</div><div class="text-[10px]" style="color:${catC[p.k]}">${mxs}</div></button>`}
  $('#grid').innerHTML=h;const c=cnt();$('#sum').textContent=`Oro ${c.ORO} · Muy bueno ${c.MB} · Regular ${c.REG} · Flojo ${c.FLO}`}
@@ -213,11 +244,13 @@ function drawCalle(){if(!$('#tf').dataset.ok){$('#tf').dataset.ok=1;$('#tf').inn
  $('#ll').innerHTML=LOG.slice(-6).reverse().map(x=>`<div>${esc(x.t)} · ${esc(Z.find(z=>z.id==x.z).shortName)} · $${x.f} · ${x.m} min</div>`).join('')}
 function setTab(t){S.tab=t;document.querySelectorAll('.tab').forEach(e=>e.classList.toggle('on',e.id=='t-'+t));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==t));if(t=='radar'&&map)setTimeout(()=>{map.invalidateSize();fit()},60);scrollTo(0,0)}
 function initMap(){if(typeof L=='undefined'){$('#map').innerHTML='<p class="p-4 mut">Sin conexión: el mapa necesita internet. El índice y las tablas siguen funcionando.</p>';return}
- L.Browser.retina=false;map=L.map('map',{center:[19.78,-99.07],zoom:12});
+ L.Browser.retina=false;map=L.map('map',{center:[19.78,-99.07],zoom:12,markerZoomAnimation:false,zoomSnap:.5,zoomDelta:.5,wheelPxPerZoomLevel:100});
  buildTiles();
- map.on('zoomend',()=>$('#map').classList.toggle('names',map.getZoom()>=13));
+ map.on('zoomstart',()=>$('#map').classList.add('moving'));
+ map.on('zoomend',()=>{$('#map').classList.remove('moving');$('#map').classList.toggle('names',map.getZoom()>=13)});
+ $('#zd').addEventListener('click',e=>{const b=e.target.closest('[data-fb]');if(!b)return;NB=1;const o=all(prep(dayRow(S.day)),S.m).find(o=>o.z.id==S.zone);NB=0;FB.push({z:S.zone,m:S.m,v:+b.dataset.fb,s:o.score});FB=FB.slice(-300);sv('rz_fb',FB);draw()});
  if(window.ResizeObserver)new ResizeObserver(()=>{map.invalidateSize();if(!map._fitted)fit()}).observe($('#map'));
- Z.forEach(z=>{polys[z.id]=L.polygon(z.polygon,{weight:1.5}).addTo(map).on('click',()=>pick(z.id));marks[z.id]=L.marker(z.center).addTo(map).on('click',()=>pick(z.id))});setMs('dark');fit()}
+ buildHex();Z.forEach(z=>{polys[z.id]=L.polygon(z.polygon,{weight:1.5}).addTo(map).on('click',()=>pick(z.id));marks[z.id]=L.marker(z.center).addTo(map).on('click',()=>pick(z.id))});setMs('dark');fit()}
 let tOk=0,tBad=0;
 function ckey(){try{return(localStorage.getItem('rz_ckey')||'').trim()}catch(e){return''}}
 function buildTiles(){
@@ -231,7 +264,14 @@ function buildTiles(){
  const b=$('#ckey');if(b)b.textContent=k?'Clave CARTO ✓':'Clave CARTO'}
 function askKey(){const v=prompt('Pega tu clave gratuita de CARTO (se pide en carto.com/basemaps/apikey).\nDéjala vacía para usar los mapas de Esri.',ckey());if(v===null)return;try{v.trim()?localStorage.setItem('rz_ckey',v.trim()):localStorage.removeItem('rz_ckey')}catch(e){}buildTiles();setMs(S.ms)}
 function noTiles(on){$('#map').classList.toggle('notiles',on);const n=$('#mapnote');n.classList.toggle('on',on);n.textContent='Este visor no deja cargar el mapa base. Las zonas y sus índices siguen siendo correctos; ábrelo en Safari o Chrome para ver calles.'}
-function fit(){if(!map)return;map._fitted=1;map.fitBounds(Z.flatMap(z=>z.polygon),{padding:[28,28],maxZoom:13});$('#map').classList.toggle('names',map.getZoom()>=13)}
+let HXS=[],cv;
+function buildHex(){cv=L.canvas({padding:.5});const r=1,la0=19.27,la1=19.87,lo0=-99.7,lo1=-98.8,ky=r/111,kx=r/104.5;let row=0;
+ for(let la=la0;la<la1;la+=1.5*ky,row++)for(let lo=lo0+(row%2?.866*kx:0);lo<lo1;lo+=1.732*kx){const w=[];let sw=0;Z.forEach((z,i)=>{const d=Math.hypot((lo-z.center[1])*104.5,(la-z.center[0])*111);if(d<5){const q=Math.exp(-((d/2.6)**2));w.push([i,q]);sw+=q}});
+  if(!w.length||sw<.04)continue;const v=[0,1,2,3,4,5].map(k=>[la+ky*Math.sin(Math.PI/6+k*Math.PI/3),lo+kx*Math.cos(Math.PI/6+k*Math.PI/3)]);
+  HXS.push({w,sw,p:L.polygon(v,{renderer:cv,weight:.5,color:'#fff',opacity:.06,fillOpacity:0,interactive:false}).addTo(map)})}}
+const hcol=s=>{const t=Math.max(0,Math.min(1,(s-25)/65));return`hsl(${50-50*t},${72+22*t}%,${52-6*t}%)`};
+function paintHex(LS){const sc=Z.map(z=>(LS.find(o=>o.z.id==z.id)||{score:0}).score);HXS.forEach(h=>{let a=0;h.w.forEach(([i,q])=>a+=q*sc[i]);const s=a/h.sw,t=Math.max(0,Math.min(1,(s-25)/65)),inf=Math.min(1,h.sw);h.p.setStyle({fillColor:hcol(s),fillOpacity:(.1+.5*t)*inf})})}
+function fit(){if(!map)return;map._fitted=1;map.fitBounds(Z.slice(0,7).flatMap(z=>z.polygon),{padding:[28,28],maxZoom:13});$('#map').classList.toggle('names',map.getZoom()>=13)}
 function setMs(s){S.ms=s;if(!map)return;['dark','day','sat'].forEach(k=>map.hasLayer(tiles[k])&&map.removeLayer(tiles[k]));tOk=tBad=0;noTiles(false);tiles[s].addTo(map);document.querySelectorAll('[data-ms]').forEach(b=>b.classList.toggle('on',b.dataset.ms==s))}
 function pick(id,fly){S.zone=id;draw();if(fly&&map)map.flyTo(Z.find(z=>z.id==id).center,13,{duration:.6})}
 function syncNow(){const n=mx();S.live=true;S.day=n.mo==12&&n.y==2026?n.d:18;S.m=Math.round(n.m/15)*15%1440;draw()}
